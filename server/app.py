@@ -1,7 +1,7 @@
 """
 Lola Convert - private conversion server.
 
-Runs on a Hugging Face Space (Docker). Converts office documents with
+Runs on Render.com (Docker, free web service). Converts office documents with
 LibreOffice, PDFs to editable Word with pdf2docx, and compresses PDFs with
 Ghostscript. Only Saleh's Firebase account can use it: every request must
 carry a valid Firebase ID token for the allowed user ID.

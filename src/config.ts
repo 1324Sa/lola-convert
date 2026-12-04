@@ -9,4 +9,4 @@ export const firebaseConfig = {
 };
 
 // The private conversion server (Hugging Face Space).
-export const CONVERTER_URL: string = "REPLACE_ME";
+export const CONVERTER_URL: string = "https://lola-convert.onrender.com";
