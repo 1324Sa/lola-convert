@@ -1,0 +1,79 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build web app and copy it into Android
+        run: |
+          npm ci
+          npm run build
+          npx cap sync android
+
+      - name: Prepare signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          KS="$RUNNER_TEMP/release.jks"
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$KS"
+            PW="$KEYSTORE_PASSWORD"
+          else
+            echo "::warning::No KEYSTORE_BASE64 secret set - using a one-time key for this build."
+            PW="$(openssl rand -hex 16)"
+            keytool -genkeypair -keystore "$KS" -alias app -keyalg RSA -keysize 2048 -validity 36500 \
+              -storepass "$PW" -keypass "$PW" -dname "CN=Lola Convert"
+          fi
+          echo "::add-mask::$PW"
+          {
+            echo "SIGNING_KEYSTORE_FILE=$KS"
+            echo "SIGNING_STORE_PASSWORD=$PW"
+            echo "SIGNING_KEY_PASSWORD=$PW"
+            echo "SIGNING_KEY_ALIAS=${{ secrets.KEYSTORE_ALIAS || 'app' }}"
+          } >> "$GITHUB_ENV"
+
+      - name: Build APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk ../LolaConvert.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LolaConvert-apk
+          path: LolaConvert.apk
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Lola Convert 1.0.${{ github.run_number }}
+          body: |
+            Open on your Android phone and tap **LolaConvert.apk** to install.
+            Latest version, always: https://github.com/${{ github.repository }}/releases/latest/download/LolaConvert.apk
+          files: LolaConvert.apk
+          make_latest: true

@@ -1,0 +1,6 @@
+fastapi==0.165.1
+uvicorn[standard]==0.54.0
+python-multipart==0.0.32
+pdf2docx==0.5.13
+google-auth==2.63.3
+requests==2.34.2

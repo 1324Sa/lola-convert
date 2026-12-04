@@ -1,0 +1,6 @@
+{
+  "appId": "com.saleh.lolaconvert",
+  "appName": "Lola Convert",
+  "webDir": "dist",
+  "plugins": { "CapacitorHttp": { "enabled": false } }
+}
