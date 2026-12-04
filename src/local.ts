@@ -1,10 +1,11 @@
 // Conversions that run entirely on the phone / computer. Files never leave the device.
 import { PDFDocument, degrees } from "pdf-lib";
-import * as pdfjs from "pdfjs-dist";
-import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+// The "legacy" build includes fallbacks for older Android WebViews.
+import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import JSZip from "jszip";
 
-pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+// Served from public/ as .js (see scripts/copy-worker.mjs).
+pdfjs.GlobalWorkerOptions.workerSrc = new URL(import.meta.env.BASE_URL + "pdf.worker.min.js", document.baseURI).href;
 
 export interface OutFile {
   name: string;

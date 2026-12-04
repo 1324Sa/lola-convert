@@ -10,7 +10,23 @@
   <title>Lola Convert</title>
 </head>
 <body>
-  <div id="app"></div>
+  <div id="app"><div style="min-height:100vh;display:grid;place-items:center;color:#8f97a8;font:15px system-ui">Loading Lola Convert…</div></div>
+  <script>
+    // If anything fails while starting, show the reason instead of a blank screen.
+    (function () {
+      function show(msg) {
+        var el = document.getElementById("app");
+        if (!el || el.getAttribute("data-started")) return;
+        el.innerHTML = '<div style="padding:24px;font:14px system-ui;color:#ffb3bb">' +
+          '<b style="font-size:17px;color:#fff">Lola Convert couldn\'t start</b><br><br>' +
+          String(msg).replace(/</g, "&lt;") + '<br><br><span style="color:#8f97a8">' +
+          navigator.userAgent.replace(/</g, "&lt;") + '</span></div>';
+      }
+      window.addEventListener("error", function (e) { show(e.message || e.error); });
+      window.addEventListener("unhandledrejection", function (e) { show((e.reason && (e.reason.stack || e.reason.message)) || e.reason); });
+      setTimeout(function () { show("The app took too long to load. Make sure Android System WebView / Chrome is up to date in the Play Store."); }, 15000);
+    })();
+  </script>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

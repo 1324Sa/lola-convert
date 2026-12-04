@@ -10,3 +10,4 @@ android/app/src/main/assets/public/
 android/capacitor-cordova-android-plugins/
 .DS_Store
 service-account*.json
+public/pdf.worker.min.js

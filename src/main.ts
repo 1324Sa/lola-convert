@@ -6,20 +6,14 @@ import { App as CapApp } from "@capacitor/app";
 import type { User } from "firebase/auth";
 import { login, logout, watchAuth } from "./auth";
 import { cloudCompress, cloudConvert, wakeServer } from "./cloud";
-import {
-  convertImage,
-  extOf,
-  extractPages,
-  imagesToPdf,
-  mergePdfs,
-  pageCount,
-  parseRanges,
-  pdfToImages,
-  rotatePdf,
-  splitAll,
-  stem,
-  type OutFile,
-} from "./local";
+import type { OutFile } from "./local";
+
+// The conversion engine (pdf-lib, pdf.js, JSZip) loads only when first needed,
+// so the app always opens even on older phones.
+let localMod: Promise<typeof import("./local")> | null = null;
+const L = () => (localMod ??= import("./local"));
+const extOf = (name: string) => (name.match(/\.([^.]+)$/)?.[1] || "").toLowerCase();
+const stem = (name: string) => name.replace(/\.[^.]+$/, "") || "file";
 
 const isNative = Capacitor.isNativePlatform();
 const $app = document.getElementById("app")!;
@@ -137,7 +131,7 @@ function eachLocal(fn: (f: File, ctx: Ctx) => Promise<OutFile>): Action["run"] {
 async function toPdf(f: File, ctx: Ctx, label: string): Promise<OutFile> {
   const k = kindOf(f);
   if (k === "pdf") return { name: f.name, blob: f };
-  if (k === "image") return imagesToPdf([f], stem(f.name));
+  if (k === "image") return (await L()).imagesToPdf([f], stem(f.name));
   return cloudConvert(f, f.name, "pdf", cloudProgress(ctx, label));
 }
 
@@ -158,12 +152,12 @@ function actionsFor(fs: File[]): Action[] {
       where: "device",
       run: async (fs, ctx) => {
         ctx.progress("Building the PDF…");
-        return [await imagesToPdf(fs, one ? stem(fs[0].name) : "images")];
+        return [await (await L()).imagesToPdf(fs, one ? stem(fs[0].name) : "images")];
       },
     });
     for (const to of ["jpg", "png", "webp"] as const) {
       if (exts.size === 1 && (exts.has(to) || (to === "jpg" && exts.has("jpeg")))) continue;
-      acts.push({ id: `img-${to}`, label: `To ${to.toUpperCase()}`, where: "device", run: eachLocal((f) => convertImage(f, to)) });
+      acts.push({ id: `img-${to}`, label: `To ${to.toUpperCase()}`, where: "device", run: eachLocal(async (f) => (await L()).convertImage(f, to)) });
     }
   }
 
@@ -173,13 +167,13 @@ function actionsFor(fs: File[]): Action[] {
       id: "pdf-jpg",
       label: "To JPG images",
       where: "device",
-      run: eachLocal((f, ctx) => pdfToImages(f, "jpg", 2, (d, t) => ctx.progress(`Page ${d} of ${t}…`, d / t))),
+      run: eachLocal(async (f, ctx) => (await L()).pdfToImages(f, "jpg", 2, (d, t) => ctx.progress(`Page ${d} of ${t}…`, d / t))),
     });
     acts.push({
       id: "pdf-png",
       label: "To PNG images",
       where: "device",
-      run: eachLocal((f, ctx) => pdfToImages(f, "png", 2, (d, t) => ctx.progress(`Page ${d} of ${t}…`, d / t))),
+      run: eachLocal(async (f, ctx) => (await L()).pdfToImages(f, "png", 2, (d, t) => ctx.progress(`Page ${d} of ${t}…`, d / t))),
     });
     if (!one)
       acts.push({
@@ -188,7 +182,7 @@ function actionsFor(fs: File[]): Action[] {
         where: "device",
         run: async (fs, ctx) => {
           ctx.progress("Merging…");
-          return [await mergePdfs(fs.map((f) => ({ name: f.name, blob: f })), "merged")];
+          return [await (await L()).mergePdfs(fs.map((f) => ({ name: f.name, blob: f })), "merged")];
         },
       });
     if (one) {
@@ -197,15 +191,15 @@ function actionsFor(fs: File[]): Action[] {
         label: "Pick pages",
         where: "device",
         run: async (fs) => {
-          const total = await pageCount(fs[0]);
+          const total = await (await L()).pageCount(fs[0]);
           const text = await ask(`Which pages? (1–${total})`, "Example: 1-3, 5, 8-", "1-" + Math.min(total, 3));
           if (text == null) return [];
-          return [await extractPages(fs[0], parseRanges(text, total))];
+          return [await (await L()).extractPages(fs[0], (await L()).parseRanges(text, total))];
         },
       });
-      acts.push({ id: "pdf-split", label: "Split every page", where: "device", run: async (fs) => [await splitAll(fs[0])] });
+      acts.push({ id: "pdf-split", label: "Split every page", where: "device", run: async (fs) => [await (await L()).splitAll(fs[0])] });
     }
-    acts.push({ id: "pdf-rotate", label: "Rotate 90°", where: "device", run: eachLocal((f) => rotatePdf(f, 90)) });
+    acts.push({ id: "pdf-rotate", label: "Rotate 90°", where: "device", run: eachLocal(async (f) => (await L()).rotatePdf(f, 90)) });
     acts.push({
       id: "pdf-compress",
       label: "Make smaller (compress)",
@@ -257,7 +251,7 @@ function actionsFor(fs: File[]): Action[] {
         const parts: OutFile[] = [];
         for (const [i, f] of fs.entries()) parts.push(await toPdf(f, ctx, `${f.name} (${i + 1}/${fs.length})`));
         ctx.progress("Merging…");
-        return [await mergePdfs(parts, "combined")];
+        return [await (await L()).mergePdfs(parts, "combined")];
       },
     });
     if (kinds.size > 1)
@@ -376,6 +370,7 @@ async function shareFile(r: OutFile) {
 
 // ------------------------------------------------------------- screens ---
 function screen(...children: Node[]) {
+  $app.setAttribute("data-started", "1");
   $app.replaceChildren(...children);
 }
 
